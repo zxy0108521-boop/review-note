@@ -18,66 +18,143 @@ function polishText(text) {
   return cleanText(text).replace(/[.!?]+$/, '').trim();
 }
 
-// 입력 내용을 자연스럽게 리뷰 문장으로 정리
+// 입력 문장을 선택한 말투로 정리
+function toSentence(text, tone) {
+  if (!text) return '';
+
+  let value = polishText(text);
+
+  if (/(요|습니다|입니다|예요|이에요|해요|네요|죠)$/.test(value)) {
+    return value + (/[.!?]$/.test(value) ? '' : '.');
+  }
+
+  const friendlyMap = [
+    [/맛있다$/, '맛있어요'],
+    [/멋있다$/, '멋있어요'],
+    [/좋다$/, '좋아요'],
+    [/높다$/, '높아요'],
+    [/낮다$/, '낮아요'],
+    [/많다$/, '많아요'],
+    [/적다$/, '적어요'],
+    [/크다$/, '커요'],
+    [/작다$/, '작아요'],
+    [/빠르다$/, '빨라요'],
+    [/느리다$/, '느려요'],
+    [/부드럽다$/, '부드러워요'],
+    [/맵다$/, '매워요'],
+    [/달다$/, '달아요'],
+    [/짜다$/, '짜요'],
+    [/비싸다$/, '비싸요'],
+    [/싸다$/, '싸요'],
+    [/하다$/, '해요']
+  ];
+
+  const formalMap = [
+    [/맛있다$/, '맛있습니다'],
+    [/멋있다$/, '멋있습니다'],
+    [/좋다$/, '좋습니다'],
+    [/높다$/, '높습니다'],
+    [/낮다$/, '낮습니다'],
+    [/많다$/, '많습니다'],
+    [/적다$/, '적습니다'],
+    [/크다$/, '큽니다'],
+    [/작다$/, '작습니다'],
+    [/빠르다$/, '빠릅니다'],
+    [/느리다$/, '느립니다'],
+    [/부드럽다$/, '부드럽습니다'],
+    [/맵다$/, '맵습니다'],
+    [/달다$/, '답니다'],
+    [/짜다$/, '짭니다'],
+    [/비싸다$/, '비쌉니다'],
+    [/싸다$/, '쌉니다'],
+    [/하다$/, '합니다']
+  ];
+
+  const map = tone === '정중한' ? formalMap : friendlyMap;
+
+  for (const [pattern, replacement] of map) {
+    if (pattern.test(value)) {
+      return value.replace(pattern, replacement) + '.';
+    }
+  }
+
+  if (value.endsWith('다')) {
+    return tone === '정중한'
+      ? value.slice(0, -1) + '다고 느꼈습니다.'
+      : value.slice(0, -1) + '다고 느꼈어요.';
+  }
+
+  return value + (tone === '정중한' ? '입니다.' : '예요.');
+}
+
+// 리뷰 길이에 따라 내용 구성
 function makeReview(review) {
-  const good = polishText(review.good);
-  const bad = polishText(review.bad);
-  const experience = polishText(review.experience);
-  const product = cleanText(review.product);
-  const shop = cleanText(review.shop);
+  const good = toSentence(review.good, review.tone);
+  const bad = toSentence(review.bad, review.tone);
+  const experience = toSentence(review.experience, review.tone);
 
-  const tone = review.tone || '친근한';
   const length = review.length || '보통';
+  const tone = review.tone || '친근한';
 
-  const sentences = [];
+  const items = [];
 
-  const finish = (text) => {
-    return /[.!?]$/.test(text) ? text : text + '.';
-  };
+  if (good) items.push(good);
+  if (bad) items.push(bad);
+  if (experience) items.push(experience);
 
-  // 첫 문장
-  if (product && shop) {
-    sentences.push(`${shop}에서 구매한 ${product} 리뷰예요.`);
-  } else if (product) {
-    sentences.push(`${product}를 사용해 봤어요.`);
+  if (items.length === 0) return '';
+
+  const connector = tone === '정중한'
+    ? '다만 '
+    : '다만 ';
+
+  if (length === '짧게') {
+    // 핵심만 최대 두 문장으로 표시
+    const shortItems = [];
+
+    if (good) shortItems.push(good);
+    if (bad) shortItems.push(connector + bad);
+
+    if (shortItems.length < 2 && experience) {
+      shortItems.push(experience);
+    }
+
+    return shortItems.slice(0, 2).join(' ');
   }
 
-  // 좋았던 점
+  if (length === '보통') {
+    // 입력한 내용을 한 문단으로 정리
+    const normalItems = [];
+
+    if (good) normalItems.push(good);
+    if (bad) normalItems.push(connector + bad);
+    if (experience) normalItems.push(experience);
+
+    return normalItems.join(' ');
+  }
+
+  // 자세하게는 항목별로 나누어 표시
+  const detailedItems = [];
+
   if (good) {
-    if (tone === '정중한') {
-      sentences.push(`특히 ${good} 점이 만족스러웠습니다.`);
-    } else {
-      sentences.push(`특히 ${good} 점이 마음에 들었어요.`);
-    }
-  }
-
-  // 아쉬웠던 점
-  if (bad) {
-    if (tone === '정중한') {
-      sentences.push(`다만 ${bad} 점은 조금 아쉬웠습니다.`);
-    } else {
-      sentences.push(`다만 ${bad} 점은 조금 아쉬웠어요.`);
-    }
-  }
-
-  // 실제 사용 후기
-  if (experience) {
-    sentences.push(
-      tone === '정중한'
-        ? finish(experience)
-        : finish(experience)
+    detailedItems.push(
+      '【좋았던 점】\n' + good
     );
   }
 
-  if (length === '짧게') {
-    return sentences.join(' ');
+  if (bad) {
+    detailedItems.push(
+      '【아쉬웠던 점】\n' + bad
+    );
   }
 
-  if (length === '자세하게') {
-    return sentences.join('\n\n');
+  if (experience) {
+    detailedItems.push(
+      '【실제 사용 후기】\n' + experience
+    );
   }
 
-  return sentences.join(' ');
+  return detailedItems.join('\n\n');
 }
 
 function App() {
@@ -200,7 +277,6 @@ function App() {
     copyText(makeReview(review));
   };
 
-  // 문장 다듬기 실행
   const polishForm = () => {
     const hasContent =
       form.good.trim() ||
