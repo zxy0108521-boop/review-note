@@ -44,7 +44,7 @@ export default {
         const lengthGuide = {
           "짧게": "1~2문장으로 간결하게 작성해.",
           "보통": "3~4문장으로 자연스럽게 작성해.",
-          "자세하게": "5~7문장으로 구체적으로 작성해."
+          "자세하게": "5~7문장으로 자세하게 작성해."
         };
 
         const details = [
@@ -61,13 +61,11 @@ export default {
                 role: "system",
                 content:
                   "너는 한국어 쇼핑몰 리뷰 작성 도우미야. " +
-                  "사용자가 제공한 실제 경험만 이용해 자연스러운 리뷰를 작성해. " +
-                  "입력하지 않은 사실이나 사용 기간, 성능, 효과, 가족 반응, " +
+                  "사용자가 제공한 실제 경험만 이용해서 자연스러운 리뷰를 작성해. " +
+                  "입력하지 않은 사실, 사용 기간, 성능, 효과, 가족 반응, " +
                   "재구매 의사 등을 절대 만들어내지 마. " +
-                  "좋았던 점과 아쉬웠던 점이 있으면 자연스럽게 연결해. " +
                   "입력 내용의 의미를 바꾸거나 과장하지 마. " +
                   "별점만으로 만족 이유를 추측하지 마. " +
-                  "제품명과 구매처는 참고 정보로만 사용해. " +
                   "제목이나 설명 없이 리뷰 본문만 출력해."
               },
               {
@@ -78,28 +76,47 @@ export default {
                   `제품명: ${product}\n` +
                   `구매처: ${shop}\n` +
                   `별점: ${Number(body.rating) || 5}점\n\n` +
-                  `작성에 사용할 실제 정보:\n${details}\n\n` +
-                  "위 정보만 이용해서 리뷰를 작성해 줘."
+                  `실제 작성 정보:\n${details}\n\n` +
+                  "위 정보만 이용해서 리뷰 본문을 작성해 줘."
               }
             ],
             max_completion_tokens: 1500,
-    
-
-            temperature: 0.4
+            temperature: 0.4,
+            chat_template_kwargs: {
+              enable_thinking: false
+            }
           }
         );
 
-        const review = String(
-          result?.response ||
-          result?.choices?.[0]?.message?.content ||
-          result?.choices?.[0]?.text ||
-          result?.result?.response ||
-          ""
-        ).trim();
+        const message = result?.choices?.[0]?.message;
+
+        let review = "";
+
+        if (typeof message?.content === "string") {
+          review = message.content.trim();
+        }
+
+        if (!review && typeof result?.response === "string") {
+          review = result.response.trim();
+        }
+
+        if (!review && typeof result?.result?.response === "string") {
+          review = result.result.response.trim();
+        }
 
         if (!review) {
           return json({
-            error: "AI 응답은 받았지만 리뷰 내용이 비어 있습니다."
+            error: "AI 응답 내용 확인 필요: " +
+              JSON.stringify({
+                resultKeys: Object.keys(result || {}),
+                choicesLength: Array.isArray(result?.choices)
+                  ? result.choices.length
+                  : null,
+                finishReason: result?.choices?.[0]?.finish_reason || null,
+                messageKeys: Object.keys(message || {}),
+                contentType: typeof message?.content,
+                usage: result?.usage || null
+              })
           }, 502);
         }
 
@@ -107,8 +124,8 @@ export default {
 
       } catch (error) {
         return json({
-          error: "리뷰 생성 중 오류가 발생했습니다.",
-          detail: String(error.message || error)
+          error: "AI 리뷰 생성 중 오류가 발생했습니다: " +
+            String(error.message || error)
         }, 500);
       }
     }
