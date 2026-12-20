@@ -82,9 +82,9 @@ export default {
                   "위 정보만 이용해서 리뷰를 작성해 줘."
               }
             ],
-            max_completion_tokens:
-              length === "자세하게" ? 450 :
-              length === "보통" ? 250 : 120,
+            max_completion_tokens: 1500,
+    
+
             temperature: 0.4
           }
         );
