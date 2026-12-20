@@ -1,4 +1,3 @@
-
 import React, { useEffect, useMemo, useState } from 'react';
 
 const KEY = 'review-note-items';
@@ -14,107 +13,13 @@ function cleanText(text) {
     .trim();
 }
 
-function polishText(text) {
-  return cleanText(text).replace(/[.!?]+$/, '').trim();
-}
-
-// 입력 문장을 선택한 말투에 맞게 정리
 function toSentence(text, tone) {
   if (!text) return '';
 
-  let value = polishText(text);
+  let value = cleanText(text).replace(/[.!?]+$/, '').trim();
 
-  // 이미 완성된 문장은 그대로 사용
   if (/(요|습니다|입니다|예요|이에요|해요|네요|죠)$/.test(value)) {
     return value + '.';
-  }
-
-  const friendlyMap = [
-    [/맛있었다$/, '맛있었어요'],
-    [/좋았다$/, '좋았어요'],
-    [/높았다$/, '높았어요'],
-    [/많았다$/, '많았어요'],
-    [/적었다$/, '적었어요'],
-    [/괜찮았다$/, '괜찮았어요'],
-    [/아쉬웠다$/, '아쉬웠어요'],
-    [/만족했다$/, '만족했어요'],
-    [/사용했다$/, '사용했어요'],
-    [/구매했다$/, '구매했어요'],
-    [/먹었다$/, '먹었어요'],
-    [/느꼈다$/, '느꼈어요'],
-    [/있었다$/, '있었어요'],
-    [/없었다$/, '없었어요'],
-    [/편리했다$/, '편리했어요'],
-    [/불편했다$/, '불편했어요'],
-    [/맛있다$/, '맛있어요'],
-    [/멋있다$/, '멋있어요'],
-    [/좋다$/, '좋아요'],
-    [/높다$/, '높아요'],
-    [/낮다$/, '낮아요'],
-    [/많다$/, '많아요'],
-    [/적다$/, '적어요'],
-    [/크다$/, '커요'],
-    [/작다$/, '작아요'],
-    [/빠르다$/, '빨라요'],
-    [/느리다$/, '느려요'],
-    [/부드럽다$/, '부드러워요'],
-    [/맵다$/, '매워요'],
-    [/달다$/, '달아요'],
-    [/짜다$/, '짜요'],
-    [/비싸다$/, '비싸요'],
-    [/싸다$/, '싸요'],
-    [/편리하다$/, '편리해요'],
-    [/불편하다$/, '불편해요'],
-    [/풍부하다$/, '풍부해요'],
-    [/하다$/, '해요']
-  ];
-
-  const formalMap = [
-    [/맛있었다$/, '맛있었습니다'],
-    [/좋았다$/, '좋았습니다'],
-    [/높았다$/, '높았습니다'],
-    [/많았다$/, '많았습니다'],
-    [/적었다$/, '적었습니다'],
-    [/괜찮았다$/, '괜찮았습니다'],
-    [/아쉬웠다$/, '아쉬웠습니다'],
-    [/만족했다$/, '만족했습니다'],
-    [/사용했다$/, '사용했습니다'],
-    [/구매했다$/, '구매했습니다'],
-    [/먹었다$/, '먹었습니다'],
-    [/느꼈다$/, '느꼈습니다'],
-    [/있었다$/, '있었습니다'],
-    [/없었다$/, '없었습니다'],
-    [/편리했다$/, '편리했습니다'],
-    [/불편했다$/, '불편했습니다'],
-    [/맛있다$/, '맛있습니다'],
-    [/멋있다$/, '멋있습니다'],
-    [/좋다$/, '좋습니다'],
-    [/높다$/, '높습니다'],
-    [/낮다$/, '낮습니다'],
-    [/많다$/, '많습니다'],
-    [/적다$/, '적습니다'],
-    [/크다$/, '큽니다'],
-    [/작다$/, '작습니다'],
-    [/빠르다$/, '빠릅니다'],
-    [/느리다$/, '느립니다'],
-    [/부드럽다$/, '부드럽습니다'],
-    [/맵다$/, '맵습니다'],
-    [/달다$/, '답니다'],
-    [/짜다$/, '짭니다'],
-    [/비싸다$/, '비쌉니다'],
-    [/싸다$/, '쌉니다'],
-    [/편리하다$/, '편리합니다'],
-    [/불편하다$/, '불편합니다'],
-    [/풍부하다$/, '풍부합니다'],
-    [/하다$/, '합니다']
-  ];
-
-  const map = tone === '정중한' ? formalMap : friendlyMap;
-
-  for (const [pattern, replacement] of map) {
-    if (pattern.test(value)) {
-      return value.replace(pattern, replacement) + '.';
-    }
   }
 
   if (value.endsWith('다')) {
@@ -126,93 +31,21 @@ function toSentence(text, tone) {
   return value + (tone === '정중한' ? '입니다.' : '예요.');
 }
 
-// 리뷰 문장 연결 및 길이별 구성
+// AI를 사용하지 못할 때 기존 리뷰 복사 기능을 위한 기본 문장
 function makeReview(review) {
   const tone = review.tone || '친근한';
-  const length = review.length || '보통';
 
   const good = toSentence(review.good, tone);
   const bad = toSentence(review.bad, tone);
   const experience = toSentence(review.experience, tone);
 
-  const hasGood = Boolean(good);
-  const hasBad = Boolean(bad);
-  const hasExperience = Boolean(experience);
+  const sentences = [];
 
-  if (!hasGood && !hasBad && !hasExperience) {
-    return '';
-  }
+  if (good) sentences.push(good);
+  if (experience) sentences.push(experience);
+  if (bad) sentences.push(`다만 ${bad}`);
 
-  const isFormal = tone === '정중한';
-
-  // 짧게: 핵심만 두 문장 이내로
-  if (length === '짧게') {
-    const sentences = [];
-
-    if (hasGood) sentences.push(good);
-
-    if (hasBad) {
-      sentences.push(
-        isFormal ? `다만 ${bad}` : `다만 ${bad}`
-      );
-    }
-
-    if (sentences.length < 2 && hasExperience) {
-      sentences.push(experience);
-    }
-
-    return sentences.slice(0, 2).join(' ');
-  }
-
-  // 보통: 좋은 점 → 실제 후기 → 아쉬운 점
-  if (length === '보통') {
-    const sentences = [];
-
-    if (hasGood) {
-      sentences.push(good);
-    }
-
-    if (hasExperience) {
-      sentences.push(
-        `실제로 ${experience.charAt(0).toLowerCase()}${experience.slice(1)}`
-      );
-    }
-
-    if (hasBad) {
-      sentences.push(`다만 ${bad.charAt(0).toLowerCase()}${bad.slice(1)}`);
-    }
-
-    return sentences.join(' ');
-  }
-
-  // 자세하게: 내용별로 자연스러운 설명을 덧붙여 구성
-  const paragraphs = [];
-
-  if (hasGood) {
-    paragraphs.push(
-      isFormal
-        ? `좋았던 부분은 다음과 같습니다. ${good}`
-        : `좋았던 부분은 다음과 같아요. ${good}`
-    );
-  }
-
-  if (hasExperience) {
-    paragraphs.push(
-      isFormal
-        ? `실제 사용 후기를 덧붙이면, ${experience.charAt(0).toLowerCase()}${experience.slice(1)}`
-        : `실제 사용 후기를 덧붙이면, ${experience.charAt(0).toLowerCase()}${experience.slice(1)}`
-    );
-  }
-
-  if (hasBad) {
-    paragraphs.push(
-      isFormal
-        ? `아쉬웠던 부분도 있습니다. ${bad}`
-        : `아쉬웠던 부분도 있어요. ${bad}`
-    );
-  }
-
-  return paragraphs.join('\n\n');
+  return sentences.join(' ');
 }
 
 function App() {
@@ -229,6 +62,10 @@ function App() {
   const [category, setCategory] = useState('전체');
   const [editingId, setEditingId] = useState(null);
   const [polished, setPolished] = useState(false);
+
+  // AI 관련 상태
+  const [aiReview, setAiReview] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
 
   const emptyForm = {
     product: '',
@@ -251,12 +88,14 @@ function App() {
   const update = (name, value) => {
     setForm(prev => ({ ...prev, [name]: value }));
     setPolished(false);
+    setAiReview('');
   };
 
   const openNew = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
     setPolished(false);
+    setAiReview('');
     setPage('write');
   };
 
@@ -274,6 +113,7 @@ function App() {
       ...form,
       product: form.product.trim(),
       shop: form.shop.trim(),
+      aiReview,
       id: editingId || Date.now(),
       date: oldReview?.date || new Date().toLocaleDateString('ko-KR')
     };
@@ -290,6 +130,7 @@ function App() {
     setEditingId(null);
     setForm({ ...emptyForm });
     setPolished(false);
+    setAiReview('');
   };
 
   const editReview = (review) => {
@@ -307,7 +148,8 @@ function App() {
       length: review.length || '보통'
     });
 
-    setPolished(false);
+    setAiReview(review.aiReview || '');
+    setPolished(Boolean(review.aiReview));
     setPage('write');
   };
 
@@ -332,10 +174,11 @@ function App() {
   };
 
   const copyReview = (review) => {
-    copyText(makeReview(review));
+    copyText(review.aiReview || makeReview(review));
   };
 
-  const polishForm = () => {
+  // 실제 AI 서버에 리뷰 생성을 요청
+  const polishForm = async () => {
     const hasContent =
       form.good.trim() ||
       form.bad.trim() ||
@@ -346,10 +189,44 @@ function App() {
       return;
     }
 
-    setPolished(true);
-  };
+    setAiLoading(true);
+    setPolished(false);
+    setAiReview('');
 
-  const generatedReview = makeReview(form);
+    try {
+      const response = await fetch('/api/review', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(form)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.detail || 'AI 리뷰 생성에 실패했습니다.'
+        );
+      }
+
+      if (!data.review) {
+        throw new Error('AI가 리뷰 내용을 반환하지 않았습니다.');
+      }
+
+      setAiReview(data.review);
+      setPolished(true);
+
+    } catch (error) {
+      console.error('AI 리뷰 오류:', error);
+      alert(
+        error.message ||
+        'AI 리뷰 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.'
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     return reviews.filter(r => {
@@ -533,7 +410,7 @@ function App() {
 
               <div className="preview">
                 <span className="eyebrow">REVIEW EDITOR</span>
-                <h3>리뷰 문장 다듬기</h3>
+                <h3>AI 리뷰 문장 다듬기</h3>
 
                 <label>말투 선택</label>
                 <select
@@ -558,13 +435,18 @@ function App() {
                   type="button"
                   className="primary"
                   onClick={polishForm}
+                  disabled={aiLoading}
                 >
-                  ✨ 문장 다듬기
+                  {aiLoading ? '✨ AI가 리뷰를 작성하고 있어요...' : '✨ AI로 문장 다듬기'}
                 </button>
+
+                {aiLoading && (
+                  <p>입력한 경험을 바탕으로 자연스럽게 정리하고 있어요. 잠시만 기다려 주세요.</p>
+                )}
 
                 {polished && (
                   <div className="preview">
-                    <span className="eyebrow">REVIEW PREVIEW</span>
+                    <span className="eyebrow">AI REVIEW PREVIEW</span>
                     <h3>{form.product || '나의 상품 리뷰'}</h3>
 
                     <div className="preview-stars">
@@ -572,13 +454,13 @@ function App() {
                     </div>
 
                     <p style={{ whiteSpace: 'pre-wrap' }}>
-                      {generatedReview}
+                      {aiReview}
                     </p>
 
                     <button
                       type="button"
                       className="primary"
-                      onClick={() => copyText(generatedReview)}
+                      onClick={() => copyText(aiReview)}
                     >
                       복사해서 쇼핑몰에 올리기
                     </button>
