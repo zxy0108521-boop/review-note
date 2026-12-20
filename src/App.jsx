@@ -7,6 +7,70 @@ const categories = [
   '전체', '생활용품', '화장품', '식품', '패션', '전자제품', '기타'
 ];
 
+// 문장 정리
+function cleanText(text) {
+  return (text || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.!?])/g, '$1')
+    .trim();
+}
+
+// 문장 끝맺음 정리
+function polishText(text) {
+  const value = cleanText(text);
+  if (!value) return '';
+
+  // 이미 문장부호가 있으면 그대로 유지
+  if (/[.!?。！？]$/.test(value)) return value;
+
+  return value + '.';
+}
+
+// 리뷰 완성하기
+function makeReview(review) {
+  const good = polishText(review.good);
+  const bad = polishText(review.bad);
+  const experience = polishText(review.experience);
+
+  const tone = review.tone || '친근한';
+  const length = review.length || '보통';
+
+  const sections = [];
+
+  if (good) {
+    sections.push({
+      label: tone === '정중한' ? '만족스러웠던 부분' : '좋았던 점',
+      text: good
+    });
+  }
+
+  if (bad) {
+    sections.push({
+      label: tone === '정중한' ? '아쉬웠던 부분' : '아쉬웠던 점',
+      text: bad
+    });
+  }
+
+  if (experience) {
+    sections.push({
+      label: tone === '정중한' ? '종합 사용 후기' : '실제 사용 후기',
+      text: experience
+    });
+  }
+
+  if (length === '짧게') {
+    return sections.map(s => s.text).join(' ');
+  }
+
+  if (length === '자세하게') {
+    return sections
+      .map(s => `${s.label}\n${s.text}`)
+      .join('\n\n');
+  }
+
+  return sections.map(s => s.text).join('\n\n');
+}
+
 function App() {
   const [reviews, setReviews] = useState(() => {
     try {
@@ -28,7 +92,9 @@ function App() {
     rating: 5,
     good: '',
     bad: '',
-    experience: ''
+    experience: '',
+    tone: '친근한',
+    length: '보통'
   };
 
   const [form, setForm] = useState({ ...emptyForm });
@@ -61,7 +127,8 @@ function App() {
       shop: form.shop.trim(),
       id: editingId || Date.now(),
       date: editingId
-        ? reviews.find(r => r.id === editingId)?.date || new Date().toLocaleDateString('ko-KR')
+        ? reviews.find(r => r.id === editingId)?.date ||
+          new Date().toLocaleDateString('ko-KR')
         : new Date().toLocaleDateString('ko-KR')
     };
 
@@ -88,7 +155,9 @@ function App() {
       rating: Number(review.rating) || 5,
       good: review.good || '',
       bad: review.bad || '',
-      experience: review.experience || ''
+      experience: review.experience || '',
+      tone: review.tone || '친근한',
+      length: review.length || '보통'
     });
 
     setPage('write');
@@ -100,35 +169,35 @@ function App() {
     }
   };
 
-  const copyReview = async (review) => {
-    const content = [
-      `${review.product} 리뷰`,
-      `구매처: ${review.shop || '미입력'}`,
-      `별점: ${'★'.repeat(Number(review.rating) || 0)}`,
-      '',
-      '좋았던 점',
-      review.good || '',
-      '',
-      '아쉬웠던 점',
-      review.bad || '',
-      '',
-      '실제 사용 후기',
-      review.experience || ''
-    ].join('\n');
+  const copyText = async (content) => {
+    if (!content.trim()) {
+      alert('복사할 리뷰 내용이 없어요.');
+      return;
+    }
 
     try {
       await navigator.clipboard.writeText(content);
-      alert('리뷰를 복사했어요!');
+      alert('리뷰를 복사했어요! 쇼핑몰에 붙여넣어 보세요.');
     } catch {
       window.prompt('아래 내용을 복사해 주세요.', content);
     }
   };
 
-  const generatedReview = [
-    form.good && `좋았던 점\n${form.good}`,
-    form.bad && `아쉬웠던 점\n${form.bad}`,
-    form.experience && `실제 사용 후기\n${form.experience}`
-  ].filter(Boolean).join('\n\n');
+  const copyReview = (review) => {
+    copyText(makeReview(review));
+  };
+
+  // 입력한 문장 다듬기
+  const polishForm = () => {
+    setForm(prev => ({
+      ...prev,
+      good: polishText(prev.good),
+      bad: polishText(prev.bad),
+      experience: polishText(prev.experience)
+    }));
+  };
+
+  const generatedReview = makeReview(form);
 
   const filtered = useMemo(() => {
     return reviews.filter(r => {
@@ -207,10 +276,7 @@ function App() {
                 <h2>최근 작성한 리뷰</h2>
               </div>
 
-              <button
-                className="text-button"
-                onClick={() => nav('list')}
-              >
+              <button className="text-button" onClick={() => nav('list')}>
                 전체 보기 →
               </button>
             </section>
@@ -245,9 +311,7 @@ function App() {
 
             <span className="eyebrow">WRITE YOUR REVIEW</span>
 
-            <h1>
-              {editingId ? '리뷰 수정하기' : '새 리뷰 작성'}
-            </h1>
+            <h1>{editingId ? '리뷰 수정하기' : '새 리뷰 작성'}</h1>
 
             <p className="subtitle">
               직접 사용한 경험을 편하게 기록해 주세요.
@@ -316,19 +380,56 @@ function App() {
               />
 
               <div className="preview">
-                <span className="eyebrow">REVIEW PREVIEW</span>
+                <span className="eyebrow">REVIEW EDITOR</span>
+                <h3>리뷰 문장 다듬기</h3>
 
-                <h3>
-                  {form.product || '제품명이 여기에 표시돼요'}
-                </h3>
+                <label>말투 선택</label>
+                <select
+                  value={form.tone}
+                  onChange={e => update('tone', e.target.value)}
+                >
+                  <option value="친근한">친근한 말투</option>
+                  <option value="정중한">정중한 말투</option>
+                </select>
 
-                <div className="preview-stars">
-                  {'★'.repeat(form.rating)}
+                <label>리뷰 길이</label>
+                <select
+                  value={form.length}
+                  onChange={e => update('length', e.target.value)}
+                >
+                  <option value="짧게">짧게</option>
+                  <option value="보통">보통</option>
+                  <option value="자세하게">자세하게</option>
+                </select>
+
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={polishForm}
+                >
+                  ✨ 문장 다듬기
+                </button>
+
+                <div className="preview">
+                  <span className="eyebrow">REVIEW PREVIEW</span>
+                  <h3>{form.product || '나의 상품 리뷰'}</h3>
+
+                  <div className="preview-stars">
+                    {'★'.repeat(form.rating)}
+                  </div>
+
+                  <p style={{ whiteSpace: 'pre-wrap' }}>
+                    {generatedReview || '작성한 내용이 여기에 표시됩니다.'}
+                  </p>
+
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => copyText(generatedReview)}
+                  >
+                    복사해서 쇼핑몰에 올리기
+                  </button>
                 </div>
-
-                <p style={{ whiteSpace: 'pre-wrap' }}>
-                  {generatedReview || '작성한 내용이 여기에 표시됩니다.'}
-                </p>
               </div>
 
               <button
@@ -426,17 +527,13 @@ function ReviewCard({ review, onEdit, onDelete, onCopy }) {
   return (
     <article className="review-card">
       <div className="card-top">
-        <span className="category-label">
-          {review.category}
-        </span>
+        <span className="category-label">{review.category}</span>
         <span className="date">{review.date}</span>
       </div>
 
       <h3>{review.product}</h3>
 
-      {review.shop && (
-        <p className="shop">{review.shop}</p>
-      )}
+      {review.shop && <p className="shop">{review.shop}</p>}
 
       <div className="card-stars">
         {'★'.repeat(Number(review.rating) || 0)}
