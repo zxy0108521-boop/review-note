@@ -2,7 +2,9 @@
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8" }
+    headers: {
+      "Content-Type": "application/json; charset=utf-8"
+    }
   });
 }
 
@@ -13,35 +15,43 @@ export default {
     if (url.pathname === "/api/review" && request.method === "POST") {
       try {
         if (!env.AI) {
-          return json({ error: "AI 바인딩이 설정되지 않았습니다." }, 503);
+          return json({
+            error: "AI 바인딩이 설정되지 않았습니다."
+          }, 503);
         }
 
         const body = await request.json();
 
+        const product = String(body.product || "").slice(0, 100);
+        const shop = String(body.shop || "").slice(0, 100);
         const good = String(body.good || "").slice(0, 1500);
         const bad = String(body.bad || "").slice(0, 1500);
         const experience = String(body.experience || "").slice(0, 2500);
 
         if (!good.trim() && !bad.trim() && !experience.trim()) {
-          return json({ error: "리뷰 내용을 입력해 주세요." }, 400);
+          return json({
+            error: "리뷰 내용을 입력해 주세요."
+          }, 400);
         }
 
-        const tone = body.tone === "정중한" ? "정중한" : "친근한";
+        const tone =
+          body.tone === "정중한" ? "정중한" : "친근한";
+
         const length = ["짧게", "보통", "자세하게"].includes(body.length)
           ? body.length
           : "보통";
 
-        const details = [
-          good && `좋았던 점: ${good}`,
-          experience && `실제 경험: ${experience}`,
-          bad && `아쉬웠던 점: ${bad}`
-        ].filter(Boolean).join("\n");
-
         const lengthGuide = {
-          "짧게": "1~2문장으로 간결하게",
-          "보통": "3~4문장으로 자연스럽게",
-          "자세하게": "5~7문장으로 충분히 자세하게"
+          "짧게": "1~2문장으로 간결하게 작성해.",
+          "보통": "3~4문장으로 자연스럽게 작성해.",
+          "자세하게": "5~7문장으로 구체적으로 작성해."
         };
+
+        const details = [
+          good.trim() && `좋았던 점: ${good}`,
+          experience.trim() && `실제 경험: ${experience}`,
+          bad.trim() && `아쉬웠던 점: ${bad}`
+        ].filter(Boolean).join("\n");
 
         const result = await env.AI.run(
           "@cf/zai-org/glm-4.7-flash",
@@ -51,10 +61,13 @@ export default {
                 role: "system",
                 content:
                   "너는 한국어 쇼핑몰 리뷰 작성 도우미야. " +
-                  "사용자가 제공한 경험만 사용해서 자연스러운 리뷰를 작성해. " +
-                  "입력하지 않은 사실, 사용 기간, 성능, 효과, 가족 반응, 재구매 의사 등을 절대 만들어내지 마. " +
+                  "사용자가 제공한 실제 경험만 이용해 자연스러운 리뷰를 작성해. " +
+                  "입력하지 않은 사실이나 사용 기간, 성능, 효과, 가족 반응, " +
+                  "재구매 의사 등을 절대 만들어내지 마. " +
                   "좋았던 점과 아쉬웠던 점이 있으면 자연스럽게 연결해. " +
-                  "입력 내용의 의미를 바꾸지 말고 과장하지 마. " +
+                  "입력 내용의 의미를 바꾸거나 과장하지 마. " +
+                  "별점만으로 만족 이유를 추측하지 마. " +
+                  "제품명과 구매처는 참고 정보로만 사용해. " +
                   "제목이나 설명 없이 리뷰 본문만 출력해."
               },
               {
@@ -62,25 +75,36 @@ export default {
                 content:
                   `말투: ${tone}\n` +
                   `분량: ${lengthGuide[length]}\n` +
-                  `제품명: ${String(body.product || "").slice(0, 100)}\n` +
-                  `구매처: ${String(body.shop || "").slice(0, 100)}\n` +
+                  `제품명: ${product}\n` +
+                  `구매처: ${shop}\n` +
                   `별점: ${Number(body.rating) || 5}점\n\n` +
                   `작성에 사용할 실제 정보:\n${details}\n\n` +
                   "위 정보만 이용해서 리뷰를 작성해 줘."
               }
             ],
-            max_tokens: length === "자세하게" ? 450 : length === "보통" ? 250 : 120,
+            max_completion_tokens:
+              length === "자세하게" ? 450 :
+              length === "보통" ? 250 : 120,
             temperature: 0.4
           }
         );
 
-        const review = String(result.response || "").trim();
+        const review = String(
+          result?.response ||
+          result?.choices?.[0]?.message?.content ||
+          result?.choices?.[0]?.text ||
+          result?.result?.response ||
+          ""
+        ).trim();
 
         if (!review) {
-          return json({ error: "AI가 리뷰를 생성하지 못했습니다." }, 502);
+          return json({
+            error: "AI 응답은 받았지만 리뷰 내용이 비어 있습니다."
+          }, 502);
         }
 
         return json({ review });
+
       } catch (error) {
         return json({
           error: "리뷰 생성 중 오류가 발생했습니다.",
@@ -90,7 +114,9 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) {
-      return json({ error: "요청 주소를 확인해 주세요." }, 404);
+      return json({
+        error: "요청 주소를 확인해 주세요."
+      }, 404);
     }
 
     return env.ASSETS.fetch(request);
