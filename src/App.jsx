@@ -41,7 +41,7 @@ function App() {
 
   const openNew = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
     setPage('write');
   };
 
@@ -67,7 +67,7 @@ function App() {
 
     setPage('list');
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
   };
 
   const editReview = (review) => {
@@ -91,7 +91,17 @@ function App() {
   };
 
   const copyReview = async (review) => {
-    const content = `${review.product} 리뷰\n별점: ${'★'.repeat(review.rating)}\n\n좋았던 점\n${review.good}\n\n아쉬웠던 점\n${review.bad}\n\n사용 후기\n${review.experience}`;
+    const content = `${review.product} 리뷰
+별점: ${'★'.repeat(review.rating)}
+
+좋았던 점
+${review.good}
+
+아쉬웠던 점
+${review.bad}
+
+사용 후기
+${review.experience}`;
 
     try {
       await navigator.clipboard.writeText(content);
