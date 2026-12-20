@@ -7,7 +7,6 @@ const categories = [
   '전체', '생활용품', '화장품', '식품', '패션', '전자제품', '기타'
 ];
 
-// 문장 정리
 function cleanText(text) {
   return (text || '')
     .replace(/\s+/g, ' ')
@@ -15,60 +14,70 @@ function cleanText(text) {
     .trim();
 }
 
-// 문장 끝맺음 정리
 function polishText(text) {
-  const value = cleanText(text);
-  if (!value) return '';
-
-  // 이미 문장부호가 있으면 그대로 유지
-  if (/[.!?。！？]$/.test(value)) return value;
-
-  return value + '.';
+  return cleanText(text).replace(/[.!?]+$/, '').trim();
 }
 
-// 리뷰 완성하기
+// 입력 내용을 자연스럽게 리뷰 문장으로 정리
 function makeReview(review) {
   const good = polishText(review.good);
   const bad = polishText(review.bad);
   const experience = polishText(review.experience);
+  const product = cleanText(review.product);
+  const shop = cleanText(review.shop);
 
   const tone = review.tone || '친근한';
   const length = review.length || '보통';
 
-  const sections = [];
+  const sentences = [];
 
+  const finish = (text) => {
+    return /[.!?]$/.test(text) ? text : text + '.';
+  };
+
+  // 첫 문장
+  if (product && shop) {
+    sentences.push(`${shop}에서 구매한 ${product} 리뷰예요.`);
+  } else if (product) {
+    sentences.push(`${product}를 사용해 봤어요.`);
+  }
+
+  // 좋았던 점
   if (good) {
-    sections.push({
-      label: tone === '정중한' ? '만족스러웠던 부분' : '좋았던 점',
-      text: good
-    });
+    if (tone === '정중한') {
+      sentences.push(`특히 ${good} 점이 만족스러웠습니다.`);
+    } else {
+      sentences.push(`특히 ${good} 점이 마음에 들었어요.`);
+    }
   }
 
+  // 아쉬웠던 점
   if (bad) {
-    sections.push({
-      label: tone === '정중한' ? '아쉬웠던 부분' : '아쉬웠던 점',
-      text: bad
-    });
+    if (tone === '정중한') {
+      sentences.push(`다만 ${bad} 점은 조금 아쉬웠습니다.`);
+    } else {
+      sentences.push(`다만 ${bad} 점은 조금 아쉬웠어요.`);
+    }
   }
 
+  // 실제 사용 후기
   if (experience) {
-    sections.push({
-      label: tone === '정중한' ? '종합 사용 후기' : '실제 사용 후기',
-      text: experience
-    });
+    sentences.push(
+      tone === '정중한'
+        ? finish(experience)
+        : finish(experience)
+    );
   }
 
   if (length === '짧게') {
-    return sections.map(s => s.text).join(' ');
+    return sentences.join(' ');
   }
 
   if (length === '자세하게') {
-    return sections
-      .map(s => `${s.label}\n${s.text}`)
-      .join('\n\n');
+    return sentences.join('\n\n');
   }
 
-  return sections.map(s => s.text).join('\n\n');
+  return sentences.join(' ');
 }
 
 function App() {
@@ -84,6 +93,7 @@ function App() {
   const [keyword, setKeyword] = useState('');
   const [category, setCategory] = useState('전체');
   const [editingId, setEditingId] = useState(null);
+  const [polished, setPolished] = useState(false);
 
   const emptyForm = {
     product: '',
@@ -105,11 +115,13 @@ function App() {
 
   const update = (name, value) => {
     setForm(prev => ({ ...prev, [name]: value }));
+    setPolished(false);
   };
 
   const openNew = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
+    setPolished(false);
     setPage('write');
   };
 
@@ -121,15 +133,14 @@ function App() {
       return;
     }
 
+    const oldReview = reviews.find(r => r.id === editingId);
+
     const item = {
       ...form,
       product: form.product.trim(),
       shop: form.shop.trim(),
       id: editingId || Date.now(),
-      date: editingId
-        ? reviews.find(r => r.id === editingId)?.date ||
-          new Date().toLocaleDateString('ko-KR')
-        : new Date().toLocaleDateString('ko-KR')
+      date: oldReview?.date || new Date().toLocaleDateString('ko-KR')
     };
 
     if (editingId) {
@@ -143,6 +154,7 @@ function App() {
     setPage('list');
     setEditingId(null);
     setForm({ ...emptyForm });
+    setPolished(false);
   };
 
   const editReview = (review) => {
@@ -160,6 +172,7 @@ function App() {
       length: review.length || '보통'
     });
 
+    setPolished(false);
     setPage('write');
   };
 
@@ -187,14 +200,19 @@ function App() {
     copyText(makeReview(review));
   };
 
-  // 입력한 문장 다듬기
+  // 문장 다듬기 실행
   const polishForm = () => {
-    setForm(prev => ({
-      ...prev,
-      good: polishText(prev.good),
-      bad: polishText(prev.bad),
-      experience: polishText(prev.experience)
-    }));
+    const hasContent =
+      form.good.trim() ||
+      form.bad.trim() ||
+      form.experience.trim();
+
+    if (!hasContent) {
+      alert('좋았던 점이나 아쉬웠던 점을 먼저 입력해 주세요.');
+      return;
+    }
+
+    setPolished(true);
   };
 
   const generatedReview = makeReview(form);
@@ -410,26 +428,28 @@ function App() {
                   ✨ 문장 다듬기
                 </button>
 
-                <div className="preview">
-                  <span className="eyebrow">REVIEW PREVIEW</span>
-                  <h3>{form.product || '나의 상품 리뷰'}</h3>
+                {polished && (
+                  <div className="preview">
+                    <span className="eyebrow">REVIEW PREVIEW</span>
+                    <h3>{form.product || '나의 상품 리뷰'}</h3>
 
-                  <div className="preview-stars">
-                    {'★'.repeat(form.rating)}
+                    <div className="preview-stars">
+                      {'★'.repeat(form.rating)}
+                    </div>
+
+                    <p style={{ whiteSpace: 'pre-wrap' }}>
+                      {generatedReview}
+                    </p>
+
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => copyText(generatedReview)}
+                    >
+                      복사해서 쇼핑몰에 올리기
+                    </button>
                   </div>
-
-                  <p style={{ whiteSpace: 'pre-wrap' }}>
-                    {generatedReview || '작성한 내용이 여기에 표시됩니다.'}
-                  </p>
-
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => copyText(generatedReview)}
-                  >
-                    복사해서 쇼핑몰에 올리기
-                  </button>
-                </div>
+                )}
               </div>
 
               <button
